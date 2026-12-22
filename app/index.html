@@ -1,0 +1,45 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lead desk · Salesforce</title>
+<style>
+body{max-width:1000px;margin:6vh auto;padding:0 5%;background:#f5f6fa;color:#172441;font:16px system-ui}header,nav,article{display:flex;align-items:center;gap:14px}header,article{justify-content:space-between}a{color:#384dae}button,nav a{cursor:pointer;border:0;border-radius:10px;padding:14px 18px;font:inherit;background:white;text-decoration:none}button,nav a.active{background:#334ac1;color:white}nav{flex-wrap:wrap;margin:24px 0}section{background:white;border-radius:16px}article{padding:20px;border-bottom:1px solid #eee}small{display:block;color:#596579;margin-top:5px}details{padding:12px 22px;white-space:pre-wrap;background:#ebeffa}summary{cursor:pointer;color:#334ac1}b{min-width:96px;text-align:right}.Hot{color:#b33914}.Warm{color:#886007}.Cold{color:#266198}button:disabled{opacity:.6}
+</style>
+<header><div><a href="/docs">Salesforce / API docs</a><h1>Lead desk</h1></div><button id="sync">Sync Now</button></header>
+<p role="status"></p><nav></nav><section></section>
+<script>
+const $=s=>document.querySelector(s)
+function add(parent,tag,label=''){const el=document.createElement(tag);el.textContent=label;parent.append(el);return el}
+let rows=[], filter='All'
+function render(){
+ $('nav').replaceChildren()
+ for(const t of ['All','Hot','Warm','Cold']){
+ const a=add($('nav'),'a',t+'  '+rows.filter(r=>t==='All'||r.priority_tier===t).length)
+ a.href='#';a.className=t===filter?'active':'';a.onclick=e=>{e.preventDefault();filter=t;render()}
+ }
+ const list=$('section');list.replaceChildren()
+ for(const r of rows.filter(r=>filter==='All'||r.priority_tier===filter)){
+ const line=add(list,'article'), info=add(line,'div')
+ add(info,'a',r.name).href='/api/leads/'+r.id
+ add(info,'small',[r.title,r.company].filter(Boolean).join(' · '))
+ add(line,'b',(r.priority_tier||'Pending')+'  '+(r.score??'')).className=r.priority_tier
+ if(r.draft){const d=add(list,'details');add(d,'summary',r.draft.subject+' · '+r.draft.status);add(d,'p',r.draft.body)}
+ }
+ if(!list.children.length)add(list,'article',rows.length?'No leads in this tier.':'Select Sync Now to import leads.')
+}
+async function refresh(sync=false){
+ $('#sync').disabled=true
+ try{
+ if(sync){
+ $('p').textContent='Syncing…'
+ const res=await fetch('/api/leads/sync',{method:'POST'})
+ if(!res.ok)throw Error()
+ const data=await res.json()
+ $('p').textContent=data.processed+' processed · '+data.failed+' failed'
+ }
+ const response=await fetch('/api/leads')
+ if(!response.ok)throw Error()
+ rows=(await response.json()).sort((a,b)=>b.score-a.score);render()
+ }catch{$('p').textContent='Request failed. Check /api/sync-logs.'}
+ finally{$('#sync').disabled=false}
+}
+$('#sync').onclick=()=>refresh(true);refresh()
+</script></html>
